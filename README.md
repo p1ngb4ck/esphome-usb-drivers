@@ -1,181 +1,258 @@
-# Raspberry Pi 7" Touch Display v1 on ESP32-P4: DSI display (800x480, TC358762 bridge) and touch
+# esphome-usb-drivers
 
-ESPHome `dev` plus all changes this display needs. The display powers up through its ATTINY88 (I2C 0x45) from the
-model's init sequence, once the DSI lanes are up: no `on_boot` lambda, the picture comes up after a power cycle, a
-reset and an OTA restart alike. Each change as its own pull request branch:
+## Purpose
+USB device drivers on the reworked `usb_host`: drives and optical drives as storages, keyboards / mice / gamepads /
+remotes, UVC cameras, Bluetooth dongles, sound cards, serial and Ethernet adapters - each takes its devices by class.
 
-- [pr/ft5x06-vendor-ids](https://github.com/p1ngb4ck/esphome/tree/pr/ft5x06-vendor-ids): ft5x06 accepts vendor ID 0x79 and treats an invalid touch
-  count as no touch.
-- [pr/mipi-dsi-link-options](https://github.com/p1ngb4ck/esphome/tree/pr/mipi-dsi-link-options): mipi_dsi options `frame_ack`, `continuous_clock`, `eotp`,
-  `lp_horizontal_blanking`, `lp_vertical_active`.
-- [pr/mipi-dsi-generic-commands](https://github.com/p1ngb4ck/esphome/tree/pr/mipi-dsi-generic-commands): mipi_dsi `command_mode: generic` for bridge
-  chips (generic writes, no acknowledge, no DCS soft reset or added DCS commands).
-- [pr/mipi-i2c-init-writes](https://github.com/p1ngb4ck/esphome/tree/pr/mipi-i2c-init-writes): I2C register writes (`i2c_write`) as init sequence
-  entries, display option `i2c_id`.
-- [pr/mipi-dsi-rpi-7inch-v1](https://github.com/p1ngb4ck/esphome/tree/pr/mipi-dsi-rpi-7inch-v1): the model `RPI-7INCH-V1` (needs the three mipi PRs above).
-- `main` also: with `command_mode: generic` the init sequence goes out before `esp_lcd_panel_init()` starts the
-  video, the bridge's register writes in command mode (testing_dev a1f865b6f3).
-- Optional, not in `main`: [pr/mipi-dsi-video-mode](https://github.com/p1ngb4ck/esphome-rpi-7inch-display/tree/pr/mipi-dsi-video-mode):
-  mipi_dsi `video_mode` (`burst`, `non_burst_sync_pulses`, `non_burst_sync_events`), `RPI-7INCH-V1` with
-  `non_burst_sync_pulses`; the display works without it.
+## How it works
+`usb_host` (esphome-usb-host) enumerates the devices, also behind hubs; every driver claims the devices of its class,
+any number at once (`vid` / `pid` pin one device to one entry). Drives register with the storage interface
+(`/usb`, `/cdrom`), HID devices feed the `hid` component, cameras become `camera` entities, sound cards speakers /
+microphones, serial adapters `uart` buses, Ethernet adapters a network interface, Bluetooth dongles an HCI controller.
 
-## Status
+## Quick start
+Chips: ESP32-S2, ESP32-S3, ESP32-P4, ESP32-S31
 
-- Init: complete, after a cold start, a restart and a flash (OTA) alike
-- Touch: complete
-- Backlight: complete (ATTINY88 register 0x86, 0-255)
-- Checks: upstream's CI jobs run locally (not on GitHub) and an own review; no open findings
-
-## Use
-
+Needs: [esphome-usb-host](https://github.com/p1ngb4ck/esphome-usb-host),
+[esphome-hid](https://github.com/p1ngb4ck/esphome-hid),
+[esphome-storage-interface](https://github.com/p1ngb4ck/esphome-storage-interface),
+[esphome-esp32-platform](https://github.com/p1ngb4ck/esphome-esp32-platform)
 ```yaml
 external_components:
-  - source: github://p1ngb4ck/esphome@rpi7-v1-upstream
-    components: [mipi, mipi_dsi, ft5x06]
-
-display:
-  - platform: mipi_dsi
-    model: RPI-7INCH-V1
-
-touchscreen:
-  - platform: ft5x06
-    address: 0x38
+  - source: github://p1ngb4ck/esphome-usb-drivers@main
+    components: [usb_audio, usb_bluetooth, usb_cdrom, usb_ethernet, usb_hid, usb_storage, usb_uart, usb_uvc]
+  - {source: github://p1ngb4ck/esphome-usb-host@main, components: [usb_host]}
+  - {source: github://p1ngb4ck/esphome-hid@main, components: [hid]}
+  - {source: github://p1ngb4ck/esphome-storage-interface@main, components: [storage]}
+  - {source: github://p1ngb4ck/esphome-esp32-platform@main, components: [esp32]}
+usb_storage: [{devices: [{mount_path: /usb}]}]
+usb_hid: [{id: keyboard}]
 ```
 
-`i2c_id` on the display selects the I2C bus of the display connector when there is more than one. The backlight is
-ATTINY88 register 0x86 (0-255), see the example.
+A USB stick at `/usb` and a keyboard; `usb_host`, `storage`, `hid`, `esp32` from their owners only. Also needed:
+`usb_uart` uart-tcp, `usb_uvc` esp-video, `usb_audio` audio, `usb_ethernet` network, `usb_bluetooth` bluetooth.
 
-## Orientation
-
-The display mirrors its picture in hardware through the scan direction of its panel (set by the ATTINY88 at start-up),
-with ESPHome's `transform` option:
-
-| `mirror_x` | `mirror_y` | Picture |
+## Main options
+| Option | What it does | Default |
 |---|---|---|
-| `false` | `false` | normal (default) |
-| `true` | `false` | mirrored left / right |
-| `false` | `true` | mirrored top / bottom |
-| `true` | `true` | rotated 180 degrees |
+| [`usb_storage: devices`](CONFIGURATION.md#usb_storage) | drives with their own `mount_path` | `/usb`, `/usb2` ... |
+| [`usb_cdrom: mount_path`](CONFIGURATION.md#usb_cdrom) | mount point of the first optical drive | `/cdrom` |
+| [`usb_hid: layout`, `on_text`](CONFIGURATION.md#usb_hid) | `hid` input options (esphome-hid) | - |
+| [`usb_uvc: width`, `height`](CONFIGURATION.md#usb_uvc) | requested resolution | camera's best |
+| [`usb_uvc: camera`](CONFIGURATION.md#usb_uvc) | the camera entity, encoder `jpeg` or `h264` (P4) | `jpeg` |
+| [`usb_bluetooth: bluedroid`](CONFIGURATION.md#usb_bluetooth) | Bluedroid host on the dongle | `false` |
+| [`usb_audio: speaker`](CONFIGURATION.md#usb_audio) | wanted playback format | 48 kHz, 16 bit, 2 ch |
+| [`usb_uart: devices`](CONFIGURATION.md#usb_uart) | adapter `type` and its `channels` (UART IDs) | CDC ACM |
+| [`usb_ethernet: manual_ip`](CONFIGURATION.md#usb_ethernet) | static address | DHCP |
 
-Rotated 180 degrees:
+## Catalog
+- Components (folder on main, configuration):
+  - `usb_storage`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_storage),
+    [configuration](CONFIGURATION.md#usb_storage)
+  - `usb_cdrom`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_cdrom),
+    [configuration](CONFIGURATION.md#usb_cdrom)
+  - `usb_hid`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_hid),
+    [configuration](CONFIGURATION.md#usb_hid)
+  - `usb_uvc`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_uvc),
+    [configuration](CONFIGURATION.md#usb_uvc)
+  - `usb_bluetooth`:
+    [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_bluetooth),
+    [configuration](CONFIGURATION.md#usb_bluetooth)
+  - `usb_audio`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_audio),
+    [configuration](CONFIGURATION.md#usb_audio)
+  - `usb_uart`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_uart),
+    [configuration](CONFIGURATION.md#usb_uart)
+  - `usb_ethernet`:
+    [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_ethernet),
+    [configuration](CONFIGURATION.md#usb_ethernet)
+- Branches ([`main`](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main) = the whole topic):
+  [`pr/usb-storage`][b-storage], [`pr/usb-cdrom`][b-cdrom], [`pr/usb-hid`][b-hid], [`pr/usb-uvc`][b-uvc],
+  [`pr/usb-uvc-video-output`][b-uvc-vo], [`pr/usb-bluetooth`][b-bt], [`pr/usb-audio`][b-audio],
+  [`pr/usb-audio-dac`][b-dac], [`pr/usb-audio-media-player`][b-mp], [`pr/usb-uart`][b-uart],
+  [`pr/usb-uart-ch934x`][b-ch934x], [`pr/usb-ethernet`][b-eth], [`pr/uart-debug-add-uart-settings`][b-debug]
+- Needed repos: [esphome-usb-host](https://github.com/p1ngb4ck/esphome-usb-host) (usb_host),
+  [esphome-hid](https://github.com/p1ngb4ck/esphome-hid) (hid),
+  [esphome-storage-interface](https://github.com/p1ngb4ck/esphome-storage-interface) (storage),
+  [esphome-esp32-platform](https://github.com/p1ngb4ck/esphome-esp32-platform) (esp32)
+- Per driver: [esphome-uart-tcp](https://github.com/p1ngb4ck/esphome-uart-tcp) (uart, `usb_uart`),
+  [esphome-esp-video](https://github.com/p1ngb4ck/esphome-esp-video) (camera, display, lvgl video output, `usb_uvc`),
+  [esphome-audio](https://github.com/p1ngb4ck/esphome-audio) (`usb_audio`),
+  [esphome-network](https://github.com/p1ngb4ck/esphome-network) (`usb_ethernet`),
+  [esphome-bluetooth](https://github.com/p1ngb4ck/esphome-bluetooth) (`usb_bluetooth`)
+- All topics together: `github://p1ngb4ck/esphome@dev`
+
+[b-storage]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-storage
+[b-cdrom]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-cdrom
+[b-hid]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-hid
+[b-uvc]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-uvc
+[b-uvc-vo]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-uvc-video-output
+[b-bt]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-bluetooth
+[b-audio]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-audio
+[b-dac]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-audio-dac
+[b-mp]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-audio-media-player
+[b-uart]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-uart
+[b-ch934x]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-uart-ch934x
+[b-eth]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/usb-ethernet
+[b-debug]: https://github.com/p1ngb4ck/esphome-usb-drivers/tree/pr/uart-debug-add-uart-settings
+
+---
+
+# Detailed version
+
+USB device drivers for ESPHome on the reworked `usb_host`
+([esphome-usb-host](https://github.com/p1ngb4ck/esphome-usb-host)): USB drives and optical drives as storages,
+keyboards / mice / gamepads / remotes, UVC cameras, Bluetooth dongles, USB sound cards, USB serial adapters and USB
+Ethernet adapters. Every driver takes its devices by class - plug a device in and it works, any number at once; `vid`
+/ `pid` only pin one particular device to one particular entry.
+
+Chips: ESP32-S2, ESP32-S3, ESP32-P4, ESP32-S31 (per branch below; `usb_storage`, `usb_cdrom`, `usb_uart` also H4).
+
+Needs: `usb_host` from [esphome-usb-host](https://github.com/p1ngb4ck/esphome-usb-host), `esp32` from
+[esphome-esp32-platform](https://github.com/p1ngb4ck/esphome-esp32-platform), `storage` from
+[esphome-storage-interface](https://github.com/p1ngb4ck/esphome-storage-interface) (drives), `hid` from
+[esphome-hid](https://github.com/p1ngb4ck/esphome-hid) (`usb_hid`) - take them from these owners, not from copies in
+this repository. Per driver also: `usb_uart` the `uart` of
+[esphome-uart-tcp](https://github.com/p1ngb4ck/esphome-uart-tcp); `usb_uvc` lvgl video output, camera and display of
+[esphome-esp-video](https://github.com/p1ngb4ck/esphome-esp-video); `usb_bluetooth` for the Bluedroid HCI split:
+[esphome-bluetooth](https://github.com/p1ngb4ck/esphome-bluetooth) and `wifi`; `usb_audio` with more than 2
+channels: [esphome-audio](https://github.com/p1ngb4ck/esphome-audio);
+`usb_ethernet`: [esphome-network](https://github.com/p1ngb4ck/esphome-network).
+
+## Examples
+
+A USB stick and a USB keyboard on an ESP32-S3 or ESP32-P4:
 
 ```yaml
-display:
-  - platform: mipi_dsi
-    model: RPI-7INCH-V1
-    transform:
-      mirror_x: true
-      mirror_y: true
-
-touchscreen:
-  - platform: ft5x06
-    address: 0x38
-    transform:
-      mirror_x: true
-      mirror_y: true
-```
-
-The touch controller is not affected by the panel's scan direction: give the touchscreen the same `transform` as the
-display. 90 and 270 degrees are not possible in hardware; `rotation` on the display (or in LVGL) rotates in
-software.
-
-## Example
-
-[example/rpi-7inch-v1.yaml](example/rpi-7inch-v1.yaml), tested with the Guition JC-ESP32P4-M3-Dev; should work on any
-ESP32-P4 board with a DSI connector. Set for your board before use:
-
-- `esp32:` `board:`, and `engineering_sample: true` for ESP32-P4 chip revisions below v3 (boot log: `chip revision: vX.Y`)
-- `i2c:` your board's pins on the display connector
-- `esp32_hosted:` your board's pins (`reset_pin`, `cmd_pin`, `clk_pin`, `d0_pin`-`d3_pin`, `active_high`)
-
-```yaml
-# Raspberry Pi 7" Touch Display v1 on an ESP32-P4: minimal config, ESPHome defaults, the display parts from the
-# branch rpi7-v1-upstream. Shows the display's test card. Tested with the Guition JC-ESP32P4-M3-Dev; should work on
-# any ESP32-P4 board with a DSI connector (set the board-specific options, see README).
-
-esphome:
-  name: esp32-p4-rpi7-generic
-  friendly_name: ESP32-P4-RPi7-Generic
-
-esp32:
-  variant: ESP32P4
-  flash_size: 16MB
-  framework:
-    type: esp-idf
-
 external_components:
-  - source: github://p1ngb4ck/esphome@rpi7-v1-upstream
-    components:
-      - mipi      # changed upstream component: i2c_write in init sequences
-      - mipi_dsi  # changed upstream component: link options, generic commands, I2C init writes, model RPI-7INCH-V1
-      - ft5x06    # changed upstream component: vendor ID 0x79, 0xFF touch count
-    refresh: always
+  - source: github://p1ngb4ck/esphome-usb-drivers@main
+    components: [usb_storage, usb_hid, usb_audio]
+  - source: github://p1ngb4ck/esphome-usb-host@main
+    components: [usb_host]
+  - source: github://p1ngb4ck/esphome-storage-interface@main
+    components: [storage]
+  - source: github://p1ngb4ck/esphome-hid@main
+    components: [hid]
+  - source: github://p1ngb4ck/esphome-esp32-platform@main
+    components: [esp32]
 
-psram:
-  mode: hex
-  speed: 200MHz
+usb_host:
+  enable_hubs: true
 
-# MIPI DSI PHY supply
-esp_ldo:
-  - channel: 3
-    voltage: 2.5V
+storage:
 
-# Wi-Fi through the ESP32-C6: add your board's pins (see README)
-esp32_hosted:
-  variant: ESP32C6
+usb_storage:
+  devices:
+    - mount_path: /usb
 
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-
-api:
-  encryption:
-    key: !secret esphome_encryption_key
-
-ota:
-  - platform: esphome
-
-logger:
-
-i2c:  # your board's I2C pins on the display connector
-  sda: GPIO7
-  scl: GPIO8
-
-i2c_device:
-  - id: attiny
-    address: 0x45
-
-display:
-  - platform: mipi_dsi
-    model: RPI-7INCH-V1
-    transform:
-      mirror_x: true
-      mirror_y: true
-    show_test_card: true
-
-touchscreen:
-  - platform: ft5x06
-    address: 0x38
-    transform:
-      mirror_x: true
-      mirror_y: true
-
-output:
-  - platform: template
-    id: backlight_output
-    type: float
-    write_action:
-      - lambda: id(attiny).write_byte(0x86, static_cast<uint8_t>(state * 255.0f));  # PWM
-
-light:
-  - platform: monochromatic
-    name: Backlight
-    output: backlight_output
-    restore_mode: ALWAYS_ON
+usb_hid:
+  - id: keyboard
+    on_text:
+      - logger.log:
+          format: "typed '%s'"
+          args: [text.c_str()]
 ```
+
+A USB sound card as a speaker (`usb_audio` is in the list above):
+
+```yaml
+usb_audio:
+  - id: usb_sound
+
+speaker:
+  - platform: usb_audio
+    usb_audio_id: usb_sound
+```
+
+## More
+
+**[CONFIGURATION.md](CONFIGURATION.md)**: every option of every driver with examples - `usb_storage`, `usb_cdrom`,
+`usb_hid` (raw reports, buttons), `usb_uvc` (formats, LVGL output, H.264), `usb_bluetooth` (firmware, Bluedroid,
+offload), `usb_audio` (speaker, microphone, media player, quirks), `usb_uart` (every adapter type, multi-channel
+chips), `usb_ethernet`.
+
+The options every USB driver shares (`vid`, `pid`, `blacklist`) are in esphome-usb-host's
+[CONFIGURATION.md](https://github.com/p1ngb4ck/esphome-usb-host/blob/main/CONFIGURATION.md); keyboard layouts and
+the input events of `usb_hid` in [esphome-hid](https://github.com/p1ngb4ck/esphome-hid/blob/main/CONFIGURATION.md).
+
+## Branches
+
+One branch per driver or change; `main` contains every branch. Base: ESPHome `dev` at `994a87176f`.
+UH = `pr/usb-host-refactor` of esphome-usb-host.
+
+| Branch | Change | Chips | Needs |
+|---|---|---|---|
+| `pr/usb-storage` | `usb_storage`: USB mass storage (1) | S2, S3, S31, P4, H4 | `pr/storage`, UH |
+| `pr/usb-cdrom` | `usb_cdrom`: USB optical drives (2) | S2, S3, S31, P4, H4 | `pr/usb-storage` |
+| `pr/usb-hid` | `usb_hid`: keyboards, mice, gamepads, remotes (3) | S2, S3, S31, P4 | UH, `pr/hid` |
+| `pr/usb-uvc` | `usb_uvc`: USB video class cameras (4) | S2, S3, S31, P4 | UH, `pr/camera-encoder-h264` |
+| `pr/usb-uvc-video-output` | `usb_uvc`: frames through the display's video output (5) | P4 | (6) |
+| `pr/usb-bluetooth` | `usb_bluetooth`: Bluetooth dongles as HCI controller (7) | S2, S3, S31, P4 | UH, (8) |
+| `pr/usb-audio` | `usb_audio` rework (9) | S2, S3, S31, P4 | UH |
+| `pr/usb-audio-dac` | `usb_audio` `audio_dac` platform: volume and mute | as `usb_audio` | `pr/usb-audio` |
+| `pr/usb-audio-media-player` | `usb_audio` `media_player` platform (10) | as `usb_audio` | `pr/usb-audio` |
+| `pr/usb-uart` | `usb_uart` rework (11) | S2, S3, S31, P4, H4 | UH, `pr/uart-runtime-line-settings` |
+| `pr/usb-uart-ch934x` | `usb_uart` CH9344 / CH348: multiplexed channels, DTR / RTS | as `usb_uart` | `pr/usb-uart` |
+| `pr/usb-ethernet` | `usb_ethernet`: CDC-ECM / -NCM (12) | S2, S3, S31, P4 | UH, `pr/network-usb-ethernet` |
+| `pr/uart-debug-add-uart-settings` | `uart` and `usb_uart` `debug_add_uart_settings` (13) | all | `pr/usb-uart` |
+
+1. Bulk-only, SCSI, on the storage interface, FAT / exFAT.
+2. ISO 9660 through the storage interface.
+3. Any number at once, through the `hid` component.
+4. MJPEG over isochronous streams, any number at once.
+5. Also the camera encoder option.
+6. `pr/usb-uvc`, `pr/camera-encoder-option`, `pr/display-video-output`.
+7. Bluedroid on the dongle, firmware download.
+8. `pr/esp32-ble-start-order`.
+9. Several devices, a format per device, streams open only while used, `feedback`, volume curve and quirks, up to 8
+   channels.
+10. The `media_player` platform does not load on `main` today: it references symbols upstream ESPHome moved to
+    `audio_file`; the fix is pending in esphome-testing.
+11. One client for every serial adapter, RX buffer only while connected, runtime line settings.
+12. A network interface beside WiFi and Ethernet.
+13. The line settings in every debug line.
+
+Branches of other topics, contained as merges: `pr/storage`
+([esphome-storage-interface](https://github.com/p1ngb4ck/esphome-storage-interface)), `pr/usb-host-refactor`
+([esphome-usb-host](https://github.com/p1ngb4ck/esphome-usb-host)), `pr/hid`
+([esphome-hid](https://github.com/p1ngb4ck/esphome-hid)), `pr/camera-encoder-h264`, `pr/camera-encoder-option`,
+`pr/display-video-output` ([esphome-esp-video](https://github.com/p1ngb4ck/esphome-esp-video)),
+`pr/esp32-ble-start-order` ([esphome-bluetooth](https://github.com/p1ngb4ck/esphome-bluetooth)),
+`pr/network-usb-ethernet` ([esphome-network](https://github.com/p1ngb4ck/esphome-network)),
+`pr/uart-runtime-line-settings` ([esphome-uart-tcp](https://github.com/p1ngb4ck/esphome-uart-tcp)).
+
+All topics together: `github://p1ngb4ck/esphome@dev`. `external_components` replaces components only; the ESPHome
+core of the build host stays as installed.
 
 ## License
 
-ESPHome's files: [LICENSE](LICENSE). The additions of this branch (the changes to `mipi`, `mipi_dsi` and `ft5x06`,
-the model file `esphome/components/mipi_dsi/models/raspberrypi.py`, the example and this README):
-[LICENSE-MIT](LICENSE-MIT).
+- ESPHome's own files, also where this repository changes them: the [ESPHome License](LICENSE) (MIT for the Python
+  code and everything else, GPLv3 for the C++ runtime files).
+- New files written for this repository (new components, their code, tests and documentation): MIT,
+  [LICENSE-MIT](LICENSE-MIT).
+
+## Thanks
+
+Thank you, [NonaSuomy](https://github.com/NonaSuomy), for parts of `usb_hid` and many of the ideas behind the USB
+HID work. Everyone this project builds on:
+[ATTRIBUTIONS.md](https://github.com/p1ngb4ck/esphome/blob/dev/ATTRIBUTIONS.md).
+
+## Branch structure
+
+Every branch holds only this topic's components in `components/` (for `external_components`); the ESPHome core and every other component come from the installed ESPHome or from the topic repos named above. Each `pr/` branch holds one part of this topic and says in its `BRANCH.md` what it is based on.
+`main` holds all of them. UH = `pr/usb-host-refactor` of p1ngb4ck/esphome-usb-host, EV = p1ngb4ck/esphome-esp-video.
+
+| Branch | Based on |
+|---|---|
+| `pr/uart-debug-add-uart-settings` | `pr/usb-uart` |
+| `pr/usb-audio` | UH |
+| `pr/usb-audio-dac` | `pr/usb-audio` |
+| `pr/usb-audio-media-player` | `pr/usb-audio` |
+| `pr/usb-bluetooth` | `pr/esp32-ble-start-order` of p1ngb4ck/esphome-bluetooth, UH |
+| `pr/usb-cdrom` | `pr/usb-storage` |
+| `pr/usb-ethernet` | `pr/network-usb-ethernet` of p1ngb4ck/esphome-network, UH |
+| `pr/usb-hid` | `pr/hid` of p1ngb4ck/esphome-hid, UH |
+| `pr/usb-storage` | `pr/storage` of p1ngb4ck/esphome-storage-interface, UH |
+| `pr/usb-uart` | `pr/uart-runtime-line-settings` of p1ngb4ck/esphome-uart-tcp, UH |
+| `pr/usb-uart-ch934x` | `pr/usb-uart` |
+| `pr/usb-uvc` | `pr/camera-encoder-h264` of EV, UH |
+| `pr/usb-uvc-video-output` | `pr/usb-uvc`, `pr/camera-encoder-option` of EV, `pr/display-video-output` of EV |
