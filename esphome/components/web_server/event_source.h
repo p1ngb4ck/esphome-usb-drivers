@@ -63,7 +63,6 @@ class AsyncEventSourceResponse : public web_server_base::AsyncStreamResponse {
 
   // Main-loop only: sends initial ping/config/sorting_groups, starts entity iterator.
   void start_session_main_loop_();
-  void relist_();
 
   void deq_push_back_with_dedup_(void *source, message_generator_t *message_generator);
   void process_deferred_queue_();
@@ -152,19 +151,24 @@ class AsyncEventSource {
   /// Returns true if there are sessions remaining (including pending cleanup).
   bool loop();
   bool empty() const { return this->sessions_ == nullptr; }
-  void relist();
 
  protected:
   // Cold path: move sessions from the pending list into sessions_ and greet each one.
   void __attribute__((noinline, cold)) adopt_pending_sessions_main_loop_();
   // Network context: queue a new session for the main loop
   void push_pending_(AsyncEventSourceResponse *rsp);
+  // Any context: put one session on the pending list
+  void link_pending_(AsyncEventSourceResponse *rsp);
+  // Main loop: take the whole pending list
+  AsyncEventSourceResponse *take_pending_();
 
   // Main-loop only; intrusive list through AsyncEventSourceResponse::next_
   AsyncEventSourceResponse *sessions_{nullptr};
-  // Network-context intake, guarded by pending_mutex_; non-null means work to adopt
+  // Network-context intake, lock-free where the CPU has atomic read-modify-write; non-null means work to adopt
   std::atomic<AsyncEventSourceResponse *> pending_sessions_{nullptr};
+#ifndef ESPHOME_THREAD_MULTI_ATOMICS
   [[no_unique_address]] Mutex pending_mutex_;
+#endif
 };
 
 }  // namespace esphome::web_server
