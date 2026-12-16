@@ -15,7 +15,6 @@ from esphome.components.camera import (
     encoder_to_code,
 )
 from esphome.components.esp32 import (
-    CONF_EXECUTE_FROM_PSRAM,
     add_idf_component,
     add_idf_sdkconfig_option,
 )
@@ -23,9 +22,7 @@ from esphome.components.esp32.const import VARIANT_ESP32P4
 from esphome.components.esp_ldo import DOMAIN as ESP_LDO_DOMAIN
 import esphome.config_validation as cv
 from esphome.const import (
-    CONF_ADVANCED,
     CONF_CHANNEL,
-    CONF_FRAMEWORK,
     CONF_FREQUENCY,
     CONF_I2C_ID,
     CONF_ID,
@@ -35,7 +32,6 @@ from esphome.const import (
     CONF_SENSOR,
     CONF_TRIGGER_ID,
     CONF_TYPE,
-    KEY_ESP32,
     Framework,
 )
 from esphome.core import CORE
@@ -518,8 +514,3 @@ def _add_idf_config(config: ConfigType) -> None:
         "CONFIG_VFS_SUPPORT_IO": True,
     }.items():
         add_idf_sdkconfig_option(option, value)
-    if not CORE.config[KEY_ESP32][CONF_FRAMEWORK][CONF_ADVANCED][
-        CONF_EXECUTE_FROM_PSRAM
-    ]:
-        # With mipi_dsi (ISR cache safe GDMA) the CSI controller must be in internal RAM
-        add_idf_sdkconfig_option("CONFIG_CAM_CTLR_MIPI_CSI_ISR_CACHE_SAFE", True)
