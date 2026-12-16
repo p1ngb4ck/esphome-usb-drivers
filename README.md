@@ -176,7 +176,7 @@ the input events of `usb_hid` in [esphome-hid](https://github.com/p1ngb4ck/espho
 
 ## Branches
 
-One branch per driver or change; `main` contains every branch. Base: ESPHome `dev` at `a5a75738ad`.
+One branch per driver or change; `main` contains every branch. Base: ESPHome `dev` at `994a87176f`.
 UH = `pr/usb-host-refactor` of esphome-usb-host.
 
 | Branch | Change | Chips | Needs |
