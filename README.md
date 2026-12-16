@@ -47,23 +47,23 @@ A USB stick at `/usb` and a keyboard; `usb_host`, `storage`, `hid`, `esp32` from
 
 ## Catalog
 - Components (folder on main, configuration):
-  - `usb_storage`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/esphome/components/usb_storage),
+  - `usb_storage`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_storage),
     [configuration](CONFIGURATION.md#usb_storage)
-  - `usb_cdrom`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/esphome/components/usb_cdrom),
+  - `usb_cdrom`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_cdrom),
     [configuration](CONFIGURATION.md#usb_cdrom)
-  - `usb_hid`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/esphome/components/usb_hid),
+  - `usb_hid`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_hid),
     [configuration](CONFIGURATION.md#usb_hid)
-  - `usb_uvc`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/esphome/components/usb_uvc),
+  - `usb_uvc`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_uvc),
     [configuration](CONFIGURATION.md#usb_uvc)
   - `usb_bluetooth`:
-    [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/esphome/components/usb_bluetooth),
+    [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_bluetooth),
     [configuration](CONFIGURATION.md#usb_bluetooth)
-  - `usb_audio`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/esphome/components/usb_audio),
+  - `usb_audio`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_audio),
     [configuration](CONFIGURATION.md#usb_audio)
-  - `usb_uart`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/esphome/components/usb_uart),
+  - `usb_uart`: [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_uart),
     [configuration](CONFIGURATION.md#usb_uart)
   - `usb_ethernet`:
-    [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/esphome/components/usb_ethernet),
+    [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/usb_ethernet),
     [configuration](CONFIGURATION.md#usb_ethernet)
 - Branches ([`main`](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main) = the whole topic):
   [`pr/usb-storage`][b-storage], [`pr/usb-cdrom`][b-cdrom], [`pr/usb-hid`][b-hid], [`pr/usb-uvc`][b-uvc],
@@ -238,7 +238,7 @@ HID work. Everyone this project builds on:
 
 ## Branch structure
 
-Each `pr/` branch holds one part of this topic on top of upstream and says in its `BRANCH.md` what it is based on.
+Every branch holds only this topic's components in `components/` (for `external_components`); the ESPHome core and every other component come from the installed ESPHome or from the topic repos named above. Each `pr/` branch holds one part of this topic and says in its `BRANCH.md` what it is based on.
 `main` holds all of them. UH = `pr/usb-host-refactor` of p1ngb4ck/esphome-usb-host, EV = p1ngb4ck/esphome-esp-video.
 
 | Branch | Based on |
