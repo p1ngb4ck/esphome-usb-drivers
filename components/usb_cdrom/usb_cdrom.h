@@ -18,8 +18,6 @@
 
 namespace esphome::usb_cdrom {
 
-static constexpr uint8_t SCSI_TYPE_CDROM = 0x05;
-
 class USBCdrom;
 
 class CdromDrive : public storage::OpticalStorage {
@@ -94,7 +92,7 @@ class CdromDrive : public storage::OpticalStorage {
   char mount_buf_[MOUNT_PATH_SIZE]{};
 };
 
-class USBCdrom : public Component {
+class USBCdrom : public Component, public usb_storage::CdromDriver {
  public:
   static constexpr uint8_t MAX_DRIVES = 9;
 
@@ -109,8 +107,8 @@ class USBCdrom : public Component {
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::DATA; }
 
-  CdromDrive *attach(usb_storage::USBStorageDevice *dev);
-  void detach(CdromDrive *drive);
+  CdromDrive *attach(usb_storage::USBStorageDevice *dev) override;
+  void detach(CdromDrive *drive) override;
   storage::StorageError eject(const char *mount_path);
   storage::StorageError load(const char *mount_path);
   void note_media_event() { this->enable_loop_soon_any_context(); }

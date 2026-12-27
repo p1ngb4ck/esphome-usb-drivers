@@ -29,6 +29,8 @@ from esphome.components.storage import (
 from esphome.components.usb_host import (
     USB_BLACKLIST_SCHEMA,
     note_usb_whitelist_used,
+    require_bulk_transfers,
+    require_control_transfers,
     setup_usb_match,
     usb_host_ns,
 )
@@ -47,8 +49,10 @@ CONF_PID = "pid"
 CONF_ON_MOUNTED = "on_mounted"
 CONF_FORMAT_ON_MISMATCH = "format_on_mismatch"
 CONF_MAX_DEVICES = "max_devices"
+DEFAULT_MAX_DEVICES = 4
 # A stick without an entry: /usb, then /usb2 .. /usb9 while the path before is taken
 DEFAULT_MOUNT_PATH = "/usb"
+
 
 usb_storage_ns = cg.esphome_ns.namespace("usb_storage")
 
@@ -105,12 +109,11 @@ CONFIG_SCHEMA = cv.All(
     cv.COMPONENT_SCHEMA.extend(
         {
             cv.GenerateID(): cv.declare_id(USBStorageClient),
-            # Only exists together with esp32 enable_exfat -- see storage/__init__.py.
             FILE_SYSTEM_SCHEMA_ENTRY: validate_file_system_value,
             cv.Optional(CONF_DEVICES): cv.ensure_list(DEVICE_SCHEMA),
             # Sticks plugged at the same time (FATFS volumes, storage registry slots); nothing of a
             # stick exists before it is plugged in
-            cv.Optional(CONF_MAX_DEVICES, default=4): cv.int_range(min=1, max=9),
+            cv.Optional(CONF_MAX_DEVICES, default=DEFAULT_MAX_DEVICES): cv.int_range(min=1, max=9),
             # Sticks / readers no client of this component takes (exact vid:pid pairs)
             **USB_BLACKLIST_SCHEMA,
         }
@@ -147,10 +150,7 @@ async def to_code(config):
     # platform once any component calls require_fatfs() -- see
     # _reconcile_vfs_fatfs_sdkconfig(). Override via esp32 framework sdkconfig_options.
     max_devices = config[CONF_MAX_DEVICES]
-    try:
-        require_fatfs(max_devices)
-    except TypeError:
-        require_fatfs()
+    require_fatfs(max_devices)
     include_builtin_idf_component("fatfs")
     include_builtin_idf_component("esp_vfs_fat")
 
@@ -203,8 +203,8 @@ async def to_code(config):
     # shared bus with other main-loop-driven components) -- task-safe, unlike e.g. SdSpi.
     request_storage_worker(task_safe=True)
 
-    cg.add_define("USE_USB_BULK_TRANSFERS")
-    cg.add_define("USE_USB_CONTROL_TRANSFERS")
+    require_bulk_transfers()
+    require_control_transfers()
     if get_esp32_variant() == VARIANT_ESP32P4:
         # Every USB DMA buffer in PSRAM: the data phase transfers are 32 KB each.
         add_idf_sdkconfig_option("CONFIG_USB_HOST_DWC_DMA_CAP_MEMORY_IN_PSRAM", True)

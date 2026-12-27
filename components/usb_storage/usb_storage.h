@@ -21,20 +21,24 @@
 #include <atomic>
 #include <vector>
 
-#ifdef USE_USB_CDROM
 namespace esphome::usb_cdrom {
 class CdromDrive;
-class USBCdrom;
 }
-#endif
 
 namespace esphome::usb_storage {
 
 static constexpr const char *TAG = "usb_storage";
+static constexpr uint8_t SCSI_TYPE_CDROM = 0x05;
 
 class USBStorageDevice;
 class USBStorageClient;
 template<typename... Ts> class ListFilesAction;
+
+class CdromDriver {
+ public:
+  virtual usb_cdrom::CdromDrive *attach(USBStorageDevice *dev) = 0;
+  virtual void detach(usb_cdrom::CdromDrive *drive) = 0;
+};
 
 /// An optional entry of the YAML: the mount path (and format_on_mismatch) for the stick it names (vid / pid) or for
 /// any stick (0 / 0). A codegen table in flash; a stick without an entry gets the default mount path.
@@ -67,9 +71,7 @@ class USBStorageClient : public usb_host::USBClient {
     this->entry_count_ = count;
   }
   void set_max_devices(uint8_t max_devices) { this->max_devices_ = max_devices; }
-#ifdef USE_USB_CDROM
-  void set_cdrom(usb_cdrom::USBCdrom *cdrom) { this->cdrom_ = cdrom; }
-#endif
+  void set_cdrom(CdromDriver *cdrom) { this->cdrom_ = cdrom; }
 
   void loop() override;
 
@@ -89,6 +91,7 @@ class USBStorageClient : public usb_host::USBClient {
   void on_device_connected(usb_host::UsbDevice &dev) override;
   void on_device_disconnected(usb_host::UsbDevice &dev) override;
   void free_device_context(usb_host::UsbDevice &dev) override;
+  bool device_close_pending_(usb_host::UsbDevice &dev) override;
   usb_host::MatchTier refine_match_(const usb_host::RoutedDevice &dev, usb_host::MatchTier tier) const override;
 
   /// The entry naming this stick, else one for any stick, whose mount path is free (-1: none).
@@ -103,9 +106,7 @@ class USBStorageClient : public usb_host::USBClient {
 #endif
   std::vector<USBStorageDevice *> sticks_{};
   LazyCallbackManager<void(int, const char *)> on_mounted_;
-#ifdef USE_USB_CDROM
-  usb_cdrom::USBCdrom *cdrom_{nullptr};
-#endif
+  CdromDriver *cdrom_{nullptr};
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -130,9 +131,7 @@ struct USBFileHandle : public esphome::storage::FileHandle {
 // ─────────────────────────────────────────────────────────────────────────────
 class USBStorageDevice : public esphome::storage::FilesystemStorage, public esphome::storage::MountableStorage {
   friend class USBStorageClient;
-#ifdef USE_USB_CDROM
   friend class usb_cdrom::CdromDrive;
-#endif
 
  public:
   static constexpr int MAX_OPEN_FILES = 4;
@@ -181,7 +180,9 @@ class USBStorageDevice : public esphome::storage::FilesystemStorage, public esph
   // USB stack transfers are self-contained (own endpoint transfers via a FreeRTOS semaphore,
   // no shared bus with other main-loop-driven components) -- safe for the async worker to drive
   // from a background task, same as SdMmc's dedicated SDIO controller.
-  uint8_t get_capabilities() const override { return storage::StorageCaps::STORAGE_CAP_IO_TASK_SAFE; }
+  uint8_t get_capabilities() const override {
+    return storage::StorageCaps::STORAGE_CAP_IO_TASK_SAFE | storage::StorageCaps::STORAGE_CAP_RENAME;
+  }
 
  protected:
   template<typename... Ts> friend class ListFilesAction;
@@ -196,7 +197,10 @@ class USBStorageDevice : public esphome::storage::FilesystemStorage, public esph
   bool try_unmount_();
 
   bool alloc_data_();
-  void free_data_();
+  bool free_data_();
+  void halt_bulk_();
+  bool io_idle_();
+  bool finish_stop_();
   bool scsi_read_(uint32_t lba, uint8_t *buf, uint32_t count);
   bool scsi_write_(uint32_t lba, const uint8_t *buf, uint32_t count);
   bool parse_msc_endpoints_();
@@ -287,6 +291,7 @@ class USBStorageDevice : public esphome::storage::FilesystemStorage, public esph
   // once no file handle is open and no worker job still touches this stick. is_mounted() stays
   // true until then, so an interval-based remount check does not race the pending unmount.
   std::atomic<bool> unmount_pending_{false};
+  std::atomic<bool> stopping_{false};
   char mount_buf_[ESP_VFS_PATH_MAX + 1]{};
 
   SemaphoreHandle_t transfer_sem_{nullptr};
@@ -298,10 +303,8 @@ class USBStorageDevice : public esphome::storage::FilesystemStorage, public esph
   SemaphoreHandle_t io_lock_{nullptr};  // SCSI commands of the storage worker against the transfers' lifetime
 
   USBFileHandle handle_pool_[MAX_OPEN_FILES]{};
-#ifdef USE_USB_CDROM
   uint8_t device_type_{0};
   usb_cdrom::CdromDrive *cdrom_{nullptr};
-#endif
 };
 
 }  // namespace esphome::usb_storage

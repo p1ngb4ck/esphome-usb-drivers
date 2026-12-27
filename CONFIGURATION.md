@@ -12,7 +12,9 @@ device of its class.
 - [`usb_bluetooth`](#usb_bluetooth) - Bluetooth dongles
 - [`usb_audio`](#usb_audio) - sound cards
 - [`usb_uart`](#usb_uart) - serial adapters
+- [`irtoy`](#irtoy) - the USB IR Toy
 - [`usb_ethernet`](#usb_ethernet) - Ethernet adapters
+- [`usb_wifi`](#usb_wifi) - WiFi adapters
 
 ## `usb_storage`
 
@@ -138,7 +140,7 @@ USB video class cameras (MJPEG over isochronous streams) as `camera` entities; a
 | `width` / `height` / `fps` | `0` (the camera's best) | Requested resolution and frame rate. |
 | `num_urbs` | `3` | Isochronous transfers in flight, 1-8. |
 | `camera` | - | The camera entity (`name`, ...) with `encoder`: `jpeg` (default) or `h264` (ESP32-P4: `bitrate` 2000000, `gop` 30, `fps` 30). |
-| `lvgl_id` | - | ESP32-P4: show the frames through LVGL's video output (needs `video_output:` in `lvgl:`, esphome-esp-video). |
+| `lvgl_id` | - | ESP32-P4: show the frames through LVGL's video output (needs `video_output:` in `lvgl:`, [esphome-lvgl](https://github.com/p1ngb4ck/esphome-lvgl)). |
 | `display_id` | - | The display for the video output. |
 
 ```yaml
@@ -153,6 +155,11 @@ usb_uvc:
       bitrate: 4000000
 ```
 
+Actions for a UI, with `camera` as the index of a plugged camera (`0`): `usb_uvc.camera_read` (`on_read`: `address`,
+`count`, `selected`), `usb_uvc.frame_read` (`frame`; `on_read`: `index`, `name`, `width`, `height`, `fps`, `shown`,
+`selected`; `on_none`), `usb_uvc.select` (`frame`; `on_selected`) and `usb_uvc.turn` (`turned`). The condition
+`usb_uvc.camera_present` tells whether the camera is there.
+
 ## `usb_bluetooth`
 
 A Bluetooth dongle as HCI controller.
@@ -161,9 +168,10 @@ A Bluetooth dongle as HCI controller.
 |---|---|---|
 | `vid` / `pid` | `0x0000` | The dongle. |
 | `bluedroid` | `false` | Run ESP-IDF's Bluedroid host on the dongle (Classic and BLE on the dongle's radio). |
-| `c6_offload` | `false` | ESP32-P4 with an ESP32-C6 (`esp32_hosted`): the C6 runs the host stack for the dongle. Exclusive with `bluedroid`. |
+| `c6_offload` | `false` | ESP32-P4 with an ESP32-C6 (`esp32_hosted`, `bt_offload`): the C6 runs the host stack for the dongle. Together with `bluedroid` only with `esp32_ble`. |
 | `firmware` | - | Realtek firmware file next to the YAML, downloaded to the dongle at start (checked at build time). |
 | `firmware_config` | - | The matching Realtek config file; needs `firmware`. |
+| `firmware_file` / `firmware_config_file` | `""` | The same files on a storage (`/sdcard/...`) instead of built in. |
 
 ```yaml
 usb_bluetooth:
@@ -181,6 +189,8 @@ radio. The Bluetooth components that use it are in
 ## `usb_audio`
 
 USB Audio Class devices: speakers, microphones, volume, media player. Several devices; each in a format it offers.
+Needs the ESPHome core of [esphome-package-manager](https://github.com/p1ngb4ck/esphome-package-manager): it works in
+`p1ngb4ck/esphome` `dev`, not through `external_components` on a stock ESPHome.
 
 | Option | Default | Description |
 |---|---|---|
@@ -193,6 +203,8 @@ USB Audio Class devices: speakers, microphones, volume, media player. Several de
 | `stream_idle_timeout` | `30s` | Close the stream after this long without audio (the device can sleep). |
 | `volume_curve` | `linear` | `linear` or `logarithmic` mapping of the volume to the device's range. |
 | `device_quirks` | - | Per device (`vid`, `pid`): `volume_encoding` `db` (default) or `byte` for devices that take the volume as a raw byte. |
+| `audio_devices_id` | - | Join the device with the `audio_devices` register ([esphome-audio](https://github.com/p1ngb4ck/esphome-audio)), which connects it with its users. `microphone_source` sets `bits_per_sample` (`16`), `channels` (`0`) and `gain_factor` (`1`) of its microphone there. |
+| `attach` | - | Without `audio_devices_id`: `speaker` / `microphone`, lists of `resampler` IDs the device joins while it is plugged in, with `position`. |
 
 Platforms (all take `usb_audio_id`):
 
@@ -231,14 +243,18 @@ audio_dac:
 USB serial adapters as `uart` buses. One client serves every adapter; an adapter without an entry gets its type
 from its `vid` / `pid`, else CDC ACM.
 
+CDC ACM is part of `usb_uart`; every other chip family has its driver in a component of its own. `drivers` selects the
+ones that are built in and loads them (default: all): `ch34x`, `ch934x`, `cp210x`, `ft23xx`, `pl2303`. With
+`external_components` list their components too (`usb_uart_ch34x`, ...).
+
 `devices` is a list; `type` selects the chip (and its default `vid` / `pid`):
 
 | Type | Channels | Max baud |
 |---|---|---|
-| `CDC_ACM`, `ESP_JTAG`, `STM32_VCP` | 1 | - (baud rate optional) |
+| `CDC_ACM`, `ESP_JTAG`, `STM32_VCP`, `IRTOY` | 1 | 1 000 000 (baud rate optional) |
 | `CH340` / `CH34X` | 1 / 4 | 2 000 000 |
-| `CH9344`, `CH9344L`, `CH9344Q` | 4 | |
-| `CH348`, `CH348L`, `CH348Q` | 8 | |
+| `CH9344`, `CH9344L`, `CH9344Q` | 4 | 1 000 000 |
+| `CH348`, `CH348L`, `CH348Q` | 8 | 1 000 000 |
 | `CP210X` | 3 | 2 000 000 |
 | `FT232` / `FT2232` / `FT4232` | 1 / 2 / 4 | 3 000 000 / 12 000 000 |
 | `PL2303`, `PL2303GB` / `GC` / `GE` / `GL` / `GS` / `GT` | 1 | 6 000 000 |
@@ -250,8 +266,8 @@ Per device: `vid`, `pid`, `channels` (required), and for CDC types `claim_comm_i
 | `id` | - | The UART ID other components use. |
 | `baud_rate` | required (CDC types: 9600) | 300 up to the chip's maximum; changeable at runtime. |
 | `data_bits` / `parity` / `stop_bits` | `8` / `NONE` / `1` | Line settings. |
-| `flow_control` | `NONE` | Flow control: `NONE`, `RTS_CTS`, `XON_XOFF`. |
-| `dtr` / `rts` | `false` / `false` | Initial state of DTR and RTS modem control lines. |
+| `flow_control` | - | `CP210X`, `FT232` / `FT2232` / `FT4232`, `PL2303*`: `NONE`, `RTS_CTS` or `XON_XOFF` (the old PL2303 H has no `XON_XOFF`, a CP2102N with firmware 1.0.4 or older no flow control; both are known only when plugged in). `CH340` / `CH34X`: `NONE`, or `RTS_CTS` with pid `0x5523`, `0x7522`, `0x7523`. `CH9344*` / `CH348*`: `NONE` or `RTS_CTS`; a CH348Q has the pins only on its first 4 channels (with type `CH348` the chip is known only when plugged in, a channel without the pins then runs without flow control and a warning). `CDC_ACM`, `ESP_JTAG`, `STM32_VCP` and `IRTOY` do not have the option. |
+| `dtr` / `rts` | asserted | State of DTR and RTS when the adapter connects; without the option the line is asserted. `CH9344*` and `CH348*` always connect with both lines off, the options have no effect there. |
 | `buffer_size` | `256` | RX buffer, 64-8192 bytes; allocated on connect, freed after the device is gone. |
 | `flush_timeout` | `100ms` | How long `flush()` waits. |
 | `dummy_receiver` | `false` | Read and drop incoming data (keeps the adapter from stalling). |
@@ -260,6 +276,7 @@ Per device: `vid`, `pid`, `channels` (required), and for CDC types `claim_comm_i
 
 ```yaml
 usb_uart:
+  drivers: [ch934x]
   devices:
     - type: CH348
       channels:
@@ -270,6 +287,32 @@ usb_uart:
     - type: CDC_ACM
       channels:
         - id: usb_serial
+```
+
+## `irtoy`
+
+The USB IR Toy as an infrared receiver and transmitter: ESPHome's `remote_receiver` triggers and `remote_transmitter`
+actions work with it. A list; needs `usb_uart`.
+
+| Option | Default | Description |
+|---|---|---|
+| `uart_id` | required | The `usb_uart` channel (type `IRTOY`). |
+| `dump` | `[]` | Protocols written to the log, as for `remote_receiver`. |
+| `tolerance` | `25%` | Tolerance of the pulse lengths, as for `remote_receiver`. |
+| `idle` | `10ms` | Pause that ends a code. |
+| `on_...` | - | The triggers of `remote_receiver` (`on_nec`, `on_raw`, ...). |
+
+```yaml
+usb_uart:
+  devices:
+    - type: IRTOY
+      channels:
+        - id: irtoy_uart
+
+irtoy:
+  - id: ir_toy
+    uart_id: irtoy_uart
+    dump: nec
 ```
 
 ## `usb_ethernet`
@@ -289,3 +332,26 @@ usb_ethernet:
     gateway: 192.168.1.1
     subnet: 255.255.255.0
 ```
+
+## `usb_wifi`
+
+Realtek WiFi adapters (RTL8188EU, RTL8188FU, RTL8192CU, RTL8192EU, RTL8723BU) as a network interface beside WiFi and
+Ethernet (order: `network: priority`, esphome-network). ESP32-S2, -S3, -S31, -P4; needs `storage:`. The adapter's
+firmware is read from a storage: put the file of the Linux firmware collection (`rtl8188eufw.bin`, `rtl8188fufw.bin`,
+`rtl8192cufw_A.bin` / `_B` / `_TMSC`, `rtl8192eu_nic.bin`, `rtl8723bu_nic.bin`) into `firmware_path`.
+
+| Option | Default | Description |
+|---|---|---|
+| `firmware_path` | required | Storage folder with the firmware file. |
+| `ssid` / `password` | the first network of `wifi:` | The network; the password has 8-63 characters (WPA2). |
+| `vid` / `pid` | `0x0000` | Pin one adapter. |
+| `blacklist` | - | Devices never taken. |
+
+```yaml
+usb_wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  firmware_path: /sdcard/firmware
+```
+
+The action `usb_wifi.firmware_folder` takes the folder from a `text` entity (`text`).
