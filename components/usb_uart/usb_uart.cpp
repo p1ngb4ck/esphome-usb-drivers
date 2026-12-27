@@ -1057,7 +1057,7 @@ void USBUartClient::dump_config() {
   USBClient::dump_config();
   for (const auto &entry : this->entries_) {
     ESP_LOGCONFIG(TAG, "  Entry %04X:%04X %s, %u channels", entry.vid, entry.pid,
-                  entry.serial_number != nullptr ? entry.serial_number : "any serial number",
+                  entry.serial_id != nullptr ? entry.serial_id : "any serial id",
                   static_cast<unsigned>(entry.channels.size()));
   }
 }
@@ -1082,12 +1082,12 @@ uint32_t USBUartClient::skipped_endpoints_(const usb_device_desc_t *desc, const 
   return skip;
 }
 
-USBUartEntry *USBUartClient::find_entry_(uint16_t vid, uint16_t pid, const char *serial_number) {
+USBUartEntry *USBUartClient::find_entry_(uint16_t vid, uint16_t pid, const char *serial_id) {
   USBUartEntry *any = nullptr;
   for (auto &entry : this->entries_) {
     if ((entry.vid != 0 && entry.vid != vid) || (entry.pid != 0 && entry.pid != pid))
       continue;
-    if (entry.serial_number != nullptr && strcmp(entry.serial_number, serial_number) != 0)
+    if (entry.serial_id != nullptr && strcmp(entry.serial_id, serial_id) != 0)
       continue;
     bool free = !entry.channels.empty();
     for (auto *adapter : this->adapters_) {
@@ -1096,7 +1096,7 @@ USBUartEntry *USBUartClient::find_entry_(uint16_t vid, uint16_t pid, const char 
     }
     if (!free)
       continue;
-    if (entry.serial_number != nullptr)
+    if (entry.serial_id != nullptr)
       return &entry;
     if (any == nullptr)
       any = &entry;
@@ -1109,7 +1109,7 @@ void USBUartClient::on_device_connected(usb_host::UsbDevice &dev) {
   const uint16_t pid = dev.desc->idProduct;
   usb_host::UsbDeviceInfo info{};
   this->get_device_info(dev, info);
-  ESP_LOGI(TAG, "Adapter %04X:%04X, serial number '%s'", vid, pid, info.serial_number);
+  ESP_LOGI(TAG, "Adapter %04X:%04X, serial id '%s'", vid, pid, info.serial_number);
   USBUartEntry *entry = this->find_entry_(vid, pid, info.serial_number);
   UartType type = UartType::CDC_ACM;
   if (entry != nullptr) {
