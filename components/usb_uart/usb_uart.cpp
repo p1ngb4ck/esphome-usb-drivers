@@ -701,14 +701,12 @@ void USBUartComponent::config_transfer_(uint8_t type, uint8_t request, uint16_t 
         if (!status.success) {
           ESP_LOGW(TAG, "Config control transfer failed: %s", esp_err_to_name(status.error_code));
         } else {
-          // The buffer and its length both start with the setup packet
-          const uint8_t *payload = status.data + usb_host::SETUP_PACKET_SIZE;
-          const size_t received =
-              status.data_len > usb_host::SETUP_PACKET_SIZE ? status.data_len - usb_host::SETUP_PACKET_SIZE : 0;
+          // usb_host has already taken the setup packet off
+          const size_t received = status.data_len;
           if (this->cfg_read_dest_ == nullptr) {
-            memcpy(this->cfg_response_, payload, std::min(received, sizeof(this->cfg_response_)));
+            memcpy(this->cfg_response_, status.data, std::min(received, sizeof(this->cfg_response_)));
           } else if (received == this->cfg_read_len_) {
-            memcpy(this->cfg_read_dest_, payload, received);
+            memcpy(this->cfg_read_dest_, status.data, received);
           } else {
             ESP_LOGW(TAG, "Config read returned %zu of %zu bytes", received, this->cfg_read_len_);
             this->cfg_ok_ = false;
