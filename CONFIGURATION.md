@@ -267,7 +267,7 @@ Per device: `vid`, `pid`, `channels` (required), and for CDC types `claim_comm_i
 | `baud_rate` | required (CDC types: 9600) | 300 up to the chip's maximum; changeable at runtime. |
 | `data_bits` / `parity` / `stop_bits` | `8` / `NONE` / `1` | Line settings. |
 | `flow_control` | - | `CP210X`, `FT232` / `FT2232` / `FT4232`, `PL2303*`: `NONE`, `RTS_CTS` or `XON_XOFF` (the old PL2303 H has no `XON_XOFF`, a CP2102N with firmware 1.0.4 or older no flow control; both are known only when plugged in). `CH340` / `CH34X`: `NONE`, or `RTS_CTS` with pid `0x5523`, `0x7522`, `0x7523`. `CH9344*` / `CH348*`: `NONE` or `RTS_CTS`; a CH348Q has the pins only on its first 4 channels (with type `CH348` the chip is known only when plugged in, a channel without the pins then runs without flow control and a warning). `CDC_ACM`, `ESP_JTAG`, `STM32_VCP` and `IRTOY` do not have the option. |
-| `dtr` / `rts` | asserted | State of DTR and RTS when the adapter connects; without the option the line is asserted. `CH9344*` and `CH348*` always connect with both lines off, the options have no effect there. |
+| `dtr` / `rts` | asserted; `CH9344*`, `CH348*`: off | State of DTR and RTS when the adapter connects. A CH9344 has DTR only on its first channel, a CH348Q both lines only on its first 4 (with type `CH348` the chip is known only when plugged in: a line without a pin then stays off, with a warning). On a CH348 board the DTR pins can be wired as RS485 direction (TNOW, pin CFG); they do not follow `dtr` then. |
 | `buffer_size` | `256` | RX buffer, 64-8192 bytes; allocated on connect, freed after the device is gone. |
 | `flush_timeout` | `100ms` | How long `flush()` waits. |
 | `dummy_receiver` | `false` | Read and drop incoming data (keeps the adapter from stalling). |
