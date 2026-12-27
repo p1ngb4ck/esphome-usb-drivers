@@ -78,8 +78,8 @@ A USB stick at `/usb` and a keyboard. List only the drivers you use: what each o
     [`usb_uart_ch34x`][f-ch34x] (CH340, CH34X), [`usb_uart_ch934x`][f-ch934x] (CH9344, CH348),
     [`usb_uart_cp210x`][f-cp210x] (CP210X), [`usb_uart_ft23xx`][f-ft23xx] (FT232, FT2232, FT4232),
     [`usb_uart_pl2303`][f-pl2303] (PL2303)
-  - `serial_proxy`: ESPHome's serial proxy, it reports which of RTS and DTR a `usb_uart` channel really has; ESPHome's
-    options; [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/serial_proxy)
+  - `serial_proxy`: ESPHome's serial proxy for every `usb_uart` adapter, also plugged in later; it reports which of RTS,
+    DTR and flow control the adapter really has; ESPHome's options; [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/serial_proxy)
   - `irtoy`: the USB IR Toy as infrared receiver and transmitter;
     [folder](https://github.com/p1ngb4ck/esphome-usb-drivers/tree/main/components/irtoy),
     [configuration](CONFIGURATION.md#irtoy)
