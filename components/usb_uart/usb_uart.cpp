@@ -1056,7 +1056,8 @@ void USBUartClient::loop() {
 void USBUartClient::dump_config() {
   USBClient::dump_config();
   for (const auto &entry : this->entries_) {
-    ESP_LOGCONFIG(TAG, "  Entry %04X:%04X, %u channels", entry.vid, entry.pid,
+    ESP_LOGCONFIG(TAG, "  Entry %04X:%04X %s, %u channels", entry.vid, entry.pid,
+                  entry.serial_number != nullptr ? entry.serial_number : "any serial number",
                   static_cast<unsigned>(entry.channels.size()));
   }
 }
@@ -1081,25 +1082,35 @@ uint32_t USBUartClient::skipped_endpoints_(const usb_device_desc_t *desc, const 
   return skip;
 }
 
-USBUartEntry *USBUartClient::find_entry_(uint16_t vid, uint16_t pid) {
+USBUartEntry *USBUartClient::find_entry_(uint16_t vid, uint16_t pid, const char *serial_number) {
+  USBUartEntry *any = nullptr;
   for (auto &entry : this->entries_) {
     if ((entry.vid != 0 && entry.vid != vid) || (entry.pid != 0 && entry.pid != pid))
+      continue;
+    if (entry.serial_number != nullptr && strcmp(entry.serial_number, serial_number) != 0)
       continue;
     bool free = !entry.channels.empty();
     for (auto *adapter : this->adapters_) {
       if (!adapter->own_channels_ && !adapter->channels_.empty() && adapter->channels_[0] == entry.channels[0])
         free = false;
     }
-    if (free)
+    if (!free)
+      continue;
+    if (entry.serial_number != nullptr)
       return &entry;
+    if (any == nullptr)
+      any = &entry;
   }
-  return nullptr;
+  return any;
 }
 
 void USBUartClient::on_device_connected(usb_host::UsbDevice &dev) {
   const uint16_t vid = dev.desc->idVendor;
   const uint16_t pid = dev.desc->idProduct;
-  USBUartEntry *entry = this->find_entry_(vid, pid);
+  usb_host::UsbDeviceInfo info{};
+  this->get_device_info(dev, info);
+  ESP_LOGI(TAG, "Adapter %04X:%04X, serial number '%s'", vid, pid, info.serial_number);
+  USBUartEntry *entry = this->find_entry_(vid, pid, info.serial_number);
   UartType type = UartType::CDC_ACM;
   if (entry != nullptr) {
     type = entry->type;

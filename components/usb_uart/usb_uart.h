@@ -436,6 +436,8 @@ using USBUartDriverFactory = USBUartComponent *(*) (USBUartClient *client, usb_h
 /// An optional YAML entry: an adapter it names (vid / pid) gets its type and its channels (with ids that
 /// consumers bind by uart_id).
 struct USBUartEntry {
+  // nullptr: any adapter of this vid / pid
+  const char *serial_number;
   uint16_t vid;
   uint16_t pid;
   UartType type;
@@ -592,8 +594,9 @@ class USBUartClient : public usb_host::USBClient {
   void dump_config() override;
 
   /// A YAML entry; its channels follow with add_entry_channel().
-  void add_entry(uint16_t vid, uint16_t pid, UartType type, uint8_t init_lanes, bool claim_comm_interface) {
-    this->entries_.push_back({vid, pid, type, init_lanes, claim_comm_interface, {}});
+  void add_entry(uint16_t vid, uint16_t pid, UartType type, uint8_t init_lanes, bool claim_comm_interface,
+                 const char *serial_number) {
+    this->entries_.push_back({serial_number, vid, pid, type, init_lanes, claim_comm_interface, {}});
     if (vid != 0)
       this->add_vendor_match(vid, pid);  // routed here even when its class does not say serial
   }
@@ -617,7 +620,7 @@ class USBUartClient : public usb_host::USBClient {
   void report_channel_(USBUartChannelBase *channel);
 
   /// The entry naming this adapter whose channels are free (nullptr: none).
-  USBUartEntry *find_entry_(uint16_t vid, uint16_t pid);
+  USBUartEntry *find_entry_(uint16_t vid, uint16_t pid, const char *serial_number);
 
   std::vector<USBUartEntry> entries_{};
   std::vector<USBUartComponent *> adapters_{};

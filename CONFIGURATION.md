@@ -259,7 +259,9 @@ ones that are built in and loads them (default: all): `ch34x`, `ch934x`, `cp210x
 | `FT232` / `FT2232` / `FT4232` | 1 / 2 / 4 | 3 000 000 / 12 000 000 |
 | `PL2303`, `PL2303GB` / `GC` / `GE` / `GL` / `GS` / `GT` | 1 | 6 000 000 |
 
-Per device: `vid`, `pid`, `channels` (required), and for CDC types `claim_comm_interface` (`true`). Per channel:
+Per device: `vid`, `pid`, `serial_number` (optional), `channels` (required), and for CDC types `claim_comm_interface`
+(`true`). `serial_number` tells several adapters of one type apart: with it the entry takes only that adapter and goes
+before an entry without. Put it in quotes; the log shows each adapter's serial number when it is plugged in. Per channel:
 
 | Option | Default | Description |
 |---|---|---|
@@ -283,6 +285,11 @@ usb_uart:
         - id: port1
           baud_rate: 115200
         - id: port2
+          baud_rate: 9600
+    - type: CP210X
+      serial_number: "0001"
+      channels:
+        - id: meter
           baud_rate: 9600
     - type: CDC_ACM
       channels:
